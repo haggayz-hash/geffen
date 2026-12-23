@@ -170,6 +170,55 @@ function importGoogle(){ var f=document.getElementById('gFile').files[0]; if(!f)
 function render(){var act=DB.p.filter(function(x){return x.status!='סיים'&&x.status!='סיים טיפול'});var done=DB.p.filter(function(x){return x.status=='סיים'||x.status=='סיים טיפול'});document.getElementById('c1').textContent=act.length;document.getElementById('c5').textContent=done.length;document.getElementById('c2').textContent=DB.p.reduce(function(s,p){return s+p.meet.length},0);document.getElementById('c4').textContent=DB.sched.length;var debt=DB.p.reduce(function(s,p){return s+(p.meet.reduce(function(a,m){return a+(Number(m.price)||0)},0)-p.pay.reduce(function(a,x){return a+(Number(x.amount)||0)},0))},0);document.getElementById('c3').textContent=debt+' ₪';var q=(document.getElementById('searchP').value||'').toLowerCase();function cardHtml(p){var bal=p.meet.reduce(function(s,m){return s+(Number(m.price)||0)},0)-p.pay.reduce(function(s,x){return s+(Number(x.amount)||0)},0);return '<div class="patient" onclick="openP('+p.id+')"><b>'+p.name+'</b> <span class="badge">'+(p.price===''||p.price===null?'ללא עלות':p.price+' ₪')+'</span><br><span>'+p.meet.length+' טיפולים • יתרה <span class="'+(bal>0?'red':'green')+'">'+bal+' ₪</span></span><br><span style="color:#0f3d2e;font-weight:800">👉 פתיחת תיק</span></div>';}var filtered=DB.p.filter(function(p){return p.name.toLowerCase().includes(q)});var fAct=filtered.filter(function(p){return p.status!='סיים'&&p.status!='סיים טיפול'});var fDone=filtered.filter(function(p){return p.status=='סיים'||p.status=='סיים טיפול'});document.getElementById('cntActive').textContent=fAct.length;document.getElementById('cntDone').textContent=fDone.length;document.getElementById('tabActive').classList.toggle('on',patTab==='active');document.getElementById('tabDone').classList.toggle('on',patTab==='done');if(patTab==='active'){document.getElementById('listPat').innerHTML=fAct.map(cardHtml).join('')||'<p>אין מטופלים פעילים</p>';}else{document.getElementById('listPat').innerHTML=fDone.map(cardHtml).join('')||'<p>אין מטופלים שסיימו</p>';}var todayStr=fmtDate(new Date());var todayList=getSchedForDate(todayStr);document.getElementById('todaySched').innerHTML=todayList.length?todayList.map(function(r){return '<div class="schedItem"><b>'+r.time+' • '+r.name+'</b> '+r.dur+' דק</div>'}).join(''):'אין פגישות היום';renderPay();fillSchedFilters();renderSched();}
 render();
 syncFromGoogle(false);
-</script>
+function syncFromGoogle(manual){
+  fetch(GOOGLE_SHEET_CSV_URL+'&t='+Date.now())
+  .then(function(r){return r.text();})
+  .then(function(txt){
+    var lines=txt.split(/\r?\n/);
+    if(!lines.length||(lines[0].indexOf('תאריך')<0&&lines[0].indexOf('date')<0)){
+      if(manual)alert('הגיליון לא חזר תקין, לא נגעתי בלוח');
+      return;
+    }
+    var incoming=[],keys={};
+    for(var i=1;i<lines.length;i++){
+      if(!lines[i].trim())continue;
+      var c=parseCSVLine(lines[i]);
+      var date=(c[0]||'').trim(),time=(c[1]||'').trim()||'09:00';
+      var name=(c[2]||'').trim(),dur=(c[3]||'50').trim();
+      if(!date||!name)continue;
+      incoming.push({date:date,time:time,name:name,dur:dur});
+      keys[name.toLowerCase()+'|'+date+'|'+time]=true;
+    }
+    var removed=0;
+    DB.sched=DB.sched.filter(function(s){
+      if(s.note!=='מיומן גוגל')return true;
+      if(keys[(s.name||'').trim().toLowerCase()+'|'+s.date+'|'+s.time])return true;
+      removed++;return false;
+    });
+    var added=0,created=0;
+    incoming.forEach(function(it,idx){
+      var ex=DB.p.find(function(x){return x.name.trim().toLowerCase()===it.name.toLowerCase();});
+      var pid;
+      if(ex){pid=ex.id;}
+      else{
+        pid=Date.now()+idx*1000+Math.floor(Math.random()*100);
+        DB.p.unshift({id:pid,name:it.name,price:'',status:'פעיל',meet:[],pay:[],docs:[]});
+        created++;
+      }
+      var exists=DB.sched.some(function(s){
+        return String(s.pid)===String(pid)&&s.date===it.date&&s.time===it.time;
+      });
+      if(exists)return;
+      DB.sched.unshift({id:Date.now()+idx*1000+Math.floor(Math.random()*1000),pid:pid,name:it.name,date:it.date,time:it.time,dur:it.dur,rec:'once',note:'מיומן גוגל'});
+      added++;
+    });
+    if(added||created||removed)save();else render();
+    var msg='סונכרן מגוגל: '+added+' נוספו, '+removed+' נמחקו או הוזזו, '+created+' מטופלים חדשים';
+    if(document.getElementById('gMsg'))document.getElementById('gMsg').textContent=msg;
+    if(document.getElementById('syncStatusHome'))document.getElementById('syncStatusHome').textContent=msg;
+    if(manual)alert(msg);
+  })
+  .catch(function(e){if(manual)alert('סנכרון נכשל: '+e.message);});
+}</script>
 </body>
 </html>
