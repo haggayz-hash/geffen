@@ -219,6 +219,34 @@ function syncFromGoogle(manual){
     if(manual)alert(msg);
   })
   .catch(function(e){if(manual)alert('סנכרון נכשל: '+e.message);});
+}(function(){
+  var mt=document.getElementById('mType');
+  var mx=document.getElementById('mText');
+  if(mt)mt.style.display='none';
+  if(mx){
+    mx.style.display='none';
+    var box=document.createElement('div');
+    box.style.cssText='background:#f1f4f2;border-radius:12px;padding:16px;margin:10px 0';
+    box.innerHTML='<label style="display:flex;align-items:center;gap:12px;font-size:18px;font-weight:800;margin:0;cursor:pointer">'
+      +'<input type="checkbox" id="mDone" style="width:28px;height:28px">'
+      +'הפגישה התקיימה</label>';
+    mx.parentNode.insertBefore(box,mx.nextSibling);
+  }
+})();
+function addM(){
+  if(!cur)return;
+  var done=document.getElementById('mDone');
+  if(!done||!done.checked){alert('סמן וי שהפגישה התקיימה');return;}
+  var pv=document.getElementById('mPrice').value;
+  var pr=(pv===''?(cur.price===''?'':cur.price):Number(pv));
+  cur.meet.unshift({
+    date:document.getElementById('mDate').value||fmtDate(new Date()),
+    type:'',
+    text:'✅ הפגישה התקיימה',
+    price:pr
+  });
+  done.checked=false;
+  save();openP(cur.id);
 }</script>
 </body>
 </html>
